@@ -48,14 +48,21 @@ check();
 console.log('Итоговое обучение на всех подготовленных профилях');
 const model = fit(profiles, { catalog });
 for (const category of Object.keys(categories)) {
-  metrics[category].items = model.categories[category].length;
-  metrics[category].itemsWithFeatures = model.categories[category].filter(id => model.vectors[id]).length;
+  metrics[category].items = 0;
+  metrics[category].itemsWithFeatures = 0;
+  metrics[category].itemsWithInteractions = model.categories[category].length;
+}
+for (const { id, category } of Object.values(model.items)) {
+  metrics[category].items++;
+  if (model.vectors[id]) metrics[category].itemsWithFeatures++;
+}
+for (const category of Object.keys(categories)) {
   console.log(categories[category], metrics[category]);
 }
 
 await mkdir('.data/models', { recursive: true });
 const path = '.data/models/recommender.json';
-await writeFile(path + '.tmp', JSON.stringify(model));
+await writeFile(path + '.tmp', JSON.stringify({ version: 2, ...model }));
 await rename(path + '.tmp', path);
 await writeFile('.data/models/metrics.json', JSON.stringify(metrics, null, 2) + '\n');
 console.log('Единая модель сохранена в ' + path);

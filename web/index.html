@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>По вкусу — рекомендации</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <span class="logo" aria-hidden="true">✦</span>
+    <span class="brand">По вкусу</span>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <h1 id="title">Что вам нравится?</h1>
+      <p>Добавьте любимые игры, книги, музыку или фильмы, чтобы получить общую подборку.</p>
+    </section>
+    <div class="workspace">
+      <section class="catalog" aria-label="Каталог">
+        <label class="search" for="query">
+          <span class="magnifier" aria-hidden="true"></span>
+          <input id="query" type="search" autocomplete="off" placeholder="Например, Матрица или Дюна">
+          <span class="visually-hidden">Поиск по каталогу</span>
+        </label>
+        <div id="filters" class="filters" aria-label="Фильтр по категории"></div>
+        <h2 id="search-title">С чего начать</h2>
+        <p id="search-status" role="status"></p>
+        <ul id="search-results" class="items" aria-labelledby="search-title"></ul>
+      </section>
+      <aside class="selection" aria-labelledby="selection-title">
+        <div class="selection-heading">
+          <h2 id="selection-title">Ваш выбор</h2>
+          <span id="count" aria-live="polite">0 / 5</span>
+        </div>
+        <p id="empty-selection">Нажмите на подходящее название.</p>
+        <ul id="favorites" class="items"></ul>
+        <button id="show-recommendations" class="primary" type="button">Показать популярное</button>
+        <p id="recommendation-status" role="status"></p>
+      </aside>
+    </div>
+    <section id="recommendations" class="recommendations" hidden aria-labelledby="recommendations-title">
+      <h2 id="recommendations-title" tabindex="-1">Рекомендации</h2>
+      <div id="groups" class="groups"></div>
+    </section>
+  </main>
+</body>
+</html>

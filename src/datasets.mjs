@@ -7,9 +7,11 @@ import { applyFeatures, concepts, countFeatures } from './features.mjs';
 export const categories = {
   games: 'Игры',
   books: 'Книги',
-  music: 'Музыка (исполнители)',
+  music: 'Музыка',
   movies: 'Фильмы',
 };
+
+export const gamePlatforms = ['PC', 'Nintendo', 'PlayStation', 'Xbox'];
 
 export function movieDisplayTitle(title) {
   return title.replace(/^(.+), (The|An|A)( \(\d{4}\))$/, '$2 $1$3');
@@ -46,9 +48,11 @@ export function parseCsv(record) {
   return quoted ? null : [...fields, field];
 }
 
-async function* rows(path, tsv = false) {
-  const lines = createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
+async function* rows(path, tsv = false, grouped = false) {
+  const lines = path.endsWith('.gz') ? gzipLines(path) :
+    createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
   let headers;
+  let sections;
   let pending = '';
   for await (const line of lines) {
     const record = pending + line;
@@ -59,7 +63,12 @@ async function* rows(path, tsv = false) {
     }
     pending = '';
     if (!headers) {
-      headers = fields;
+      if (grouped && !sections) {
+        sections = fields;
+        continue;
+      }
+      headers = sections ? fields.map((field, index) =>
+        index ? sections[index] + '.' + field : 'id') : fields;
       headers[0] = headers[0].replace(/^\uFEFF/, '');
       continue;
     }
@@ -76,16 +85,15 @@ function add(users, user, id, weight) {
 }
 
 const raw = '.data/raw/';
-const movie = raw + 'movies/ml-latest-small/';
+const movie = raw + 'movies/ml-32m/';
 const tables = {
   movies: {
     items: movie + 'movies.csv', events: movie + 'ratings.csv',
     item: row => ({
-      id: row.movieId, title: row.title, detail: row.genres.replaceAll('|', ', '),
+      id: row.movieId, title: movieDisplayTitle(row.title), detail: row.genres.replaceAll('|', ', '),
       features: [...new Set(row.genres.split('|').flatMap(concepts))].map(feature => [feature, 1]),
     }),
-    event: row => [row.userId, row.movieId, Number(row.rating)],
-    minimum: 4, profileLimit: 150,
+    minimum: 4, profileLimit: 55, sample: 3,
   },
   books: {
     items: raw + 'books/books.csv', events: raw + 'books/ratings.csv',
@@ -97,7 +105,7 @@ const tables = {
   },
   music: {
     items: raw + 'music/artists.dat', events: raw + 'music/user_artists.dat', tsv: true,
-    item: row => ({ id: row.id, title: row.name }),
+    item: row => ({ id: row.id, title: row.name, kind: 'Исполнитель' }),
     event: row => [row.userID, row.artistID, Number(row.weight)],
     minimum: 5,
   },
@@ -135,6 +143,11 @@ async function addCatalogFeatures(category, catalog) {
   if (category === 'games') {
     for await (const line of gzipLines(raw + 'game-metadata.gz')) {
       const id = /,\s*u?['"]id['"]:\s*u?['"](\d+)['"]/.exec(line)?.[1];
+      if (!id) continue;
+      const title = /(?:^|,\s*)u?['"]app_name['"]:\s*u?(['"])((?:\\.|(?!\1)[^\\])*)\1/.exec(line)?.[2];
+      if (!catalog.has(id) && title?.trim()) {
+        catalog.set(id, { id, title: title.replace(/\\(['"\\])/g, '$1').trim() });
+      }
       if (!catalog.has(id)) continue;
       const tags = /u?['"]tags['"]:\s*\[([^\]]*)\]/.exec(line)?.[1] ?? '';
       const genres = /u?['"]genres['"]:\s*\[([^\]]*)\]/.exec(line)?.[1] ?? '';
@@ -145,6 +158,7 @@ async function addCatalogFeatures(category, catalog) {
       }
     }
     applyFeatures(catalog, stats, 0.25);
+    await addPlayMyData(catalog);
   } else if (category === 'books') {
     const tagFeatures = new Map();
     for await (const row of rows(raw + 'books/tags.csv')) {
@@ -158,6 +172,7 @@ async function addCatalogFeatures(category, catalog) {
       if (id && features && Number(row.count) >= 5) countFeatures(stats, id, features, Number(row.count));
     }
     applyFeatures(catalog, stats, 0.15);
+    await addGutenberg(catalog);
   } else if (category === 'music') {
     const tagFeatures = new Map();
     for await (const row of rows(raw + 'music/tags.dat', true)) {
@@ -176,7 +191,89 @@ async function addCatalogFeatures(category, catalog) {
       }
     }
     applyFeatures(catalog, stats, 0.25, 2);
+    await addFreeMusicArchive(catalog);
   }
+}
+
+function titleKey(title) {
+  return title.toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}]/gu, '');
+}
+
+async function addPlayMyData(catalog) {
+  const genres = new Map();
+  for await (const row of rows(raw + 'playmydata-genres.csv')) genres.set(row.genre_id, row.genre);
+  const titles = new Set([...catalog.values()].map(item => titleKey(item.title)));
+  for (const platform of gamePlatforms) {
+    for await (const row of rows(raw + 'playmydata-' + platform + '.csv')) {
+      const title = row.name?.trim();
+      if (!title || !/^\d+$/.test(row.id)) continue;
+      const key = titleKey(title);
+      if (!key || titles.has(key)) continue;
+      titles.add(key);
+      const labels = (row.genres.match(/\d+/g) ?? []).map(id => genres.get(id)).filter(Boolean);
+      const features = [...new Set(labels.flatMap(concepts))].map(label => [label, 1]);
+      const id = 'igdb-' + row.id;
+      catalog.set(id, { id, title, features });
+    }
+  }
+}
+
+async function readMovieRatings(table, catalog, users) {
+  const input = createReadStream(table.events, { encoding: 'utf8' });
+  const lines = createInterface({ input, crlfDelay: Infinity });
+  let previousUser = '';
+  let keep = false;
+  for await (const line of lines) {
+    const comma = line.indexOf(',');
+    if (comma === -1) continue;
+    const user = line.slice(0, comma);
+    if (user !== previousUser) {
+      previousUser = user;
+      keep = /^\d+$/.test(user) && hash('sample:' + user) % 100 < table.sample;
+    }
+    if (!keep) continue;
+    const [, id, rating] = line.split(',');
+    const weight = Number(rating);
+    if (weight >= table.minimum && catalog.has(id)) add(users, user, id, weight);
+  }
+}
+
+async function addGutenberg(catalog) {
+  const titles = new Set([...catalog.values()].map(item => titleKey(item.title)));
+  for await (const row of rows(raw + 'gutenberg.csv.gz')) {
+    if (row.Type !== 'Text' || !row.Title || !row.Authors) continue;
+    const title = row.Title.replace(/\s+/g, ' ').trim();
+    const key = titleKey(title);
+    if (!key || titles.has(key)) continue;
+    titles.add(key);
+    const labels = (row.Subjects + '; ' + row.Bookshelves)
+      .split(/;|--|Category:/).map(label => label.trim());
+    const features = [...new Set(labels.flatMap(concepts))].slice(0, 6).map(label => [label, 1]);
+    const detail = row.Authors.replace(/,\s*\d{4}(?:-\d{0,4})?/g, '').split(';').slice(0, 2).join(';');
+    const id = 'gutenberg-' + row['Text#'];
+    catalog.set(id, { id, title, detail, features });
+  }
+}
+
+async function addFreeMusicArchive(catalog) {
+  const directory = raw + 'music/fma_metadata/';
+  const genres = new Map();
+  for await (const row of rows(directory + 'genres.csv')) genres.set(row.genre_id, row.title);
+  const tracks = new Map();
+  for await (const row of rows(directory + 'tracks.csv', false, true)) {
+    const title = row['track.title']?.trim();
+    const artist = row['artist.name']?.trim();
+    if (!title || !artist || !/^\d+$/.test(row.id)) continue;
+    const key = titleKey(title) + '/' + titleKey(artist);
+    const listens = Number(row['track.listens']) || 0;
+    if (tracks.has(key) && tracks.get(key).listens >= listens) continue;
+    const trackGenres = (row['track.genres_all'].match(/\d+/g) ?? []).map(id => genres.get(id) ?? '');
+    const labels = [...new Set([row['track.genre_top'], ...trackGenres].flatMap(concepts))];
+    const id = 'fma-' + row.id;
+    tracks.set(key, { id, title, detail: artist, kind: 'Трек',
+      features: labels.slice(0, 6).map(label => [label, 1]), listens });
+  }
+  for (const track of tracks.values()) catalog.set(track.id, track);
 }
 
 export async function loadDataset(category) {
@@ -192,11 +289,15 @@ export async function loadDataset(category) {
       const item = table.item(row);
       if (item.id && item.title?.trim()) catalog.set(item.id, item);
     }
-    for await (const row of rows(table.events, table.tsv)) {
-      const [user, id, weight] = table.event(row);
-      if (user && catalog.has(id) && weight >= table.minimum &&
-          (!table.sample || hash('sample:' + user) % 100 < table.sample)) {
-        add(users, user, id, weight);
+    if (category === 'movies') {
+      await readMovieRatings(table, catalog, users);
+    } else {
+      for await (const row of rows(table.events, table.tsv)) {
+        const [user, id, weight] = table.event(row);
+        if (user && catalog.has(id) && weight >= table.minimum &&
+            (!table.sample || hash('sample:' + user) % 100 < table.sample)) {
+          add(users, user, id, weight);
+        }
       }
     }
   }

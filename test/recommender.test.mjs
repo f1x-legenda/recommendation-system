@@ -4,6 +4,8 @@ import { movieDisplayTitle, parseCsv } from '../src/datasets.mjs';
 import { evaluate, splitProfiles } from '../src/evaluate.mjs';
 import { concepts } from '../src/features.mjs';
 import { fit, recommend, recommendAll, search } from '../src/model.mjs';
+import { createSearchIndex, findItems } from '../src/search.mjs';
+import { createApp } from '../src/server.mjs';
 
 test('CSV preserves commas, escaped quotes and line breaks', () => {
   assert.deepEqual(parseCsv('7,"The ""Great"", Book","two\nlines"'), ['7', 'The "Great", Book', 'two\nlines']);
@@ -88,4 +90,55 @@ test('genre aliases connect different catalogs without joining their source user
   assert.deepEqual(recommendAll(model, ['movies/1', 'books/2'], 1), {
     books: ['books/1'], movies: ['movies/2'], music: ['music/1'],
   });
+});
+
+test('search handles Russian aliases, misspellings, punctuation and wrong keyboard layout', () => {
+  const index = createSearchIndex([
+    { id: 'movie', title: 'The Matrix (1999)', category: 'movies' },
+    { id: 'game', title: 'Minecraft', category: 'games' },
+    { id: 'film', title: 'Interstellar (2014)', category: 'movies' },
+    { id: 'artist', title: 'Björk', category: 'music' },
+    { id: 'book', title: 'The Hobbit', detail: 'J.R.R. Tolkien', category: 'books' },
+  ]);
+  for (const [query, id] of [['Матрица', 'movie'], ['майн-крафт', 'game'],
+    ['interstelar', 'film'], ['интерстелар', 'film'], ['vfnhbwf', 'movie'], ['bjork', 'artist'],
+    ['Tolkien', 'book']]) {
+    assert.equal(findItems(index, query)[0]?.id, id, query);
+  }
+  assert.deepEqual(findItems(index, 'Матрица', { category: 'books' }), []);
+  assert.deepEqual(findItems(index, 'Матрица', { exclude: ['movie'] }), []);
+});
+
+test('catalog-only titles can be selected and recommended through their tags', () => {
+  const catalog = new Map([
+    ['movies/1', { category: 'movies', title: 'A film', features: [['science fiction', 1]] }],
+    ['movies/2', { category: 'movies', title: 'Another film' }],
+    ['books/new', { category: 'books', title: 'New book', features: [['science fiction', 1]] }],
+    ['books/other', { category: 'books', title: 'Other book' }],
+  ]);
+  const model = fit([{ items: ['movies/1', 'movies/2'] }], { catalog });
+  assert.deepEqual(model.categories.books, []);
+  assert.deepEqual(recommendAll(model, ['movies/1'], 1).books, ['books/new']);
+  assert.deepEqual(recommendAll(model, ['books/new'], 1).movies, ['movies/1']);
+});
+
+test('localhost API returns grouped recommendations and category-filtered results', async t => {
+  const catalog = new Map([
+    ['movies/1', { category: 'movies', title: 'The Matrix (1999)', features: [['science fiction', 1]] }],
+    ['movies/2', { category: 'movies', title: 'Another movie' }],
+    ['books/new', { category: 'books', title: 'Space book', features: [['science fiction', 1]] }],
+  ]);
+  const app = createApp(fit([{ items: ['movies/1', 'movies/2'] }], { catalog }));
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => app.close(resolve)));
+  const url = 'http://127.0.0.1:' + app.address().port;
+  const root = await fetch(url + '/');
+  assert.equal(root.status, 200);
+  assert.match(await root.text(), /Поиск по каталогу/);
+  const result = await fetch(url + '/api/search?' + new URLSearchParams({ q: 'матрица', category: 'movies' }));
+  assert.equal((await result.json()).items[0].id, 'movies/1');
+  const recommendations = await fetch(url + '/api/recommendations?favorite=movies%2F1');
+  const data = await recommendations.json();
+  assert.equal(data.personal, true);
+  assert.equal(data.groups.books[0].id, 'books/new');
 });
