@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { movieDisplayTitle, parseCsv } from '../src/datasets.mjs';
 import { evaluate, splitProfiles } from '../src/evaluate.mjs';
-import { fit, recommend, search } from '../src/model.mjs';
+import { concepts } from '../src/features.mjs';
+import { fit, recommend, recommendAll, search } from '../src/model.mjs';
 
 test('CSV preserves commas, escaped quotes and line breaks', () => {
   assert.deepEqual(parseCsv('7,"The ""Great"", Book","two\nlines"'), ['7', 'The "Great", Book', 'two\nlines']);
@@ -61,4 +62,30 @@ test('metrics count the hidden item once and treat unavailable targets as misses
   assert.equal(report.knownTargets, 1);
   assert.deepEqual(report.model, { hitRate: 0.5, ndcg: 0.5 });
   assert.deepEqual(report.popularity, { hitRate: 0, ndcg: 0 });
+});
+
+test('genre aliases connect different catalogs without joining their source users', () => {
+  assert.deepEqual(concepts('Sci-Fi'), concepts('science-fiction'));
+  const catalog = new Map([
+    ['movies/1', { category: 'movies', title: 'Space movie', features: [['science fiction', 1]] }],
+    ['movies/2', { category: 'movies', title: 'Movie from the same profiles' }],
+    ['books/1', { category: 'books', title: 'Popular detective book', features: [['mystery', 1]] }],
+    ['books/2', { category: 'books', title: 'Space book', features: [['science fiction', 1]] }],
+    ['books/3', { category: 'books', title: 'Extra book' }],
+    ['music/1', { category: 'music', title: 'Performer without matching tags' }],
+  ]);
+  const model = fit([
+    { user: 'movies/1', items: ['movies/1', 'movies/2'] },
+    { user: 'books/1', items: ['books/1', 'books/2'] },
+    { user: 'books/2', items: ['books/1', 'books/3'] },
+    { user: 'music/1', items: ['music/1'] },
+  ], { catalog });
+  assert.deepEqual(model.neighbors['movies/1'].map(([id]) => id), ['movies/2']);
+  assert.deepEqual(recommendAll(model, [], 1).books, ['books/1']);
+  assert.deepEqual(recommendAll(model, ['movies/1'], 1), {
+    books: ['books/2'], movies: ['movies/2'], music: ['music/1'],
+  });
+  assert.deepEqual(recommendAll(model, ['movies/1', 'books/2'], 1), {
+    books: ['books/1'], movies: ['movies/2'], music: ['music/1'],
+  });
 });

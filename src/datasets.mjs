@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { pipeline } from 'node:stream';
 import { createGunzip } from 'node:zlib';
+import { applyFeatures, concepts, countFeatures } from './features.mjs';
 
 export const categories = {
   games: 'Игры',
@@ -79,13 +80,18 @@ const movie = raw + 'movies/ml-latest-small/';
 const tables = {
   movies: {
     items: movie + 'movies.csv', events: movie + 'ratings.csv',
-    item: row => ({ id: row.movieId, title: row.title, detail: row.genres.replaceAll('|', ', ') }),
+    item: row => ({
+      id: row.movieId, title: row.title, detail: row.genres.replaceAll('|', ', '),
+      features: [...new Set(row.genres.split('|').flatMap(concepts))].map(feature => [feature, 1]),
+    }),
     event: row => [row.userId, row.movieId, Number(row.rating)],
     minimum: 4, profileLimit: 150,
   },
   books: {
     items: raw + 'books/books.csv', events: raw + 'books/ratings.csv',
-    item: row => ({ id: row.book_id, title: row.title, detail: row.authors }),
+    item: row => ({
+      id: row.book_id, title: row.title, detail: row.authors, goodreadsId: row.goodreads_book_id,
+    }),
     event: row => [row.user_id, row.book_id, Number(row.rating)],
     minimum: 4, sample: 25,
   },
@@ -97,18 +103,21 @@ const tables = {
   },
 };
 
-async function steam() {
-  const catalog = new Map();
-  const users = new Map();
-  const compressed = createReadStream(raw + 'games.gz');
+function gzipLines(path) {
+  const compressed = createReadStream(path);
   const input = createGunzip();
   pipeline(compressed, input, error => {
     if (error) input.destroy(error);
   });
-  const lines = createInterface({ input, crlfDelay: Infinity });
+  return createInterface({ input, crlfDelay: Infinity });
+}
+
+async function steam() {
+  const catalog = new Map();
+  const users = new Map();
   // Steam publishes Python literals. Read just the stable item fields; never execute the input.
   const itemPattern = /'item_id': ['"](\d+)['"], 'item_name': (['"])((?:\\.|(?!\2)[^\\])*)\2, 'playtime_forever': (\d+)/g;
-  for await (const line of lines) {
+  for await (const line of gzipLines(raw + 'games.gz')) {
     const user = /^[{]'user_id': (['"])((?:\\.|(?!\1)[^\\])*)\1/.exec(line)?.[2];
     if (!user || hash('sample:' + user) % 100 >= 20) continue;
     for (const match of line.matchAll(itemPattern)) {
@@ -119,6 +128,55 @@ async function steam() {
     }
   }
   return { catalog, users };
+}
+
+async function addCatalogFeatures(category, catalog) {
+  const stats = new Map();
+  if (category === 'games') {
+    for await (const line of gzipLines(raw + 'game-metadata.gz')) {
+      const id = /,\s*u?['"]id['"]:\s*u?['"](\d+)['"]/.exec(line)?.[1];
+      if (!catalog.has(id)) continue;
+      const tags = /u?['"]tags['"]:\s*\[([^\]]*)\]/.exec(line)?.[1] ?? '';
+      const genres = /u?['"]genres['"]:\s*\[([^\]]*)\]/.exec(line)?.[1] ?? '';
+      const labels = [...(tags + ', ' + genres).matchAll(/u?(['"])(.*?)\1/g)];
+      for (const [index, [, , label]] of labels.entries()) {
+        const features = concepts(label);
+        if (features.length) countFeatures(stats, id, features, 1 / Math.sqrt(index + 1));
+      }
+    }
+    applyFeatures(catalog, stats, 0.25);
+  } else if (category === 'books') {
+    const tagFeatures = new Map();
+    for await (const row of rows(raw + 'books/tags.csv')) {
+      const features = concepts(row.tag_name);
+      if (features.length) tagFeatures.set(row.tag_id, features);
+    }
+    const byGoodreadsId = new Map([...catalog.values()].map(item => [item.goodreadsId, item.id]));
+    for await (const row of rows(raw + 'books/book_tags.csv')) {
+      const id = byGoodreadsId.get(row.goodreads_book_id);
+      const features = tagFeatures.get(row.tag_id);
+      if (id && features && Number(row.count) >= 5) countFeatures(stats, id, features, Number(row.count));
+    }
+    applyFeatures(catalog, stats, 0.15);
+  } else if (category === 'music') {
+    const tagFeatures = new Map();
+    for await (const row of rows(raw + 'music/tags.dat', true)) {
+      const features = concepts(row.tagValue);
+      if (features.length) tagFeatures.set(row.tagID, features);
+    }
+    const voters = new Set();
+    for await (const row of rows(raw + 'music/user_taggedartists.dat', true)) {
+      const features = tagFeatures.get(row.tagID);
+      if (!features || !catalog.has(row.artistID)) continue;
+      for (const feature of features) {
+        const vote = row.artistID + '/' + row.userID + '/' + feature;
+        if (voters.has(vote)) continue;
+        voters.add(vote);
+        countFeatures(stats, row.artistID, [feature], 1);
+      }
+    }
+    applyFeatures(catalog, stats, 0.25, 2);
+  }
 }
 
 export async function loadDataset(category) {
@@ -150,5 +208,6 @@ export async function loadDataset(category) {
       .slice(0, profileLimit).map(([id]) => id),
   })).filter(profile => profile.items.length >= 2);
   if (!profiles.length) throw new Error('Датасет пуст: ' + category);
+  await addCatalogFeatures(category, catalog);
   return { catalog, profiles };
 }

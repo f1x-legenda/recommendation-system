@@ -10,7 +10,10 @@ const archives = [
   ['music.zip', 'https://files.grouplens.org/datasets/hetrec2011/hetrec2011-lastfm-2k.zip', 'music'],
   ['books.zip', goodbooks + 'books.zip', 'books'],
   ['ratings.zip', goodbooks + 'ratings.zip', 'books'],
+  ['book_tags.zip', goodbooks + 'book_tags.zip', 'books'],
+  ['tags.zip', goodbooks + 'tags.zip', 'books'],
   ['games.gz', 'https://mcauleylab.ucsd.edu/public_datasets/data/steam/australian_users_items.json.gz'],
+  ['game-metadata.gz', 'https://mcauleylab.ucsd.edu/public_datasets/data/steam/steam_games.json.gz'],
 ];
 
 await mkdir('.data/raw', { recursive: true });

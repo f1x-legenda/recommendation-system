@@ -16,8 +16,8 @@ export function splitProfiles(profiles) {
   return { training, validation };
 }
 
-export function evaluate(model, validation, limit = 10) {
-  const known = new Set(model.popularity);
+export function evaluate(model, validation, limit = 10, category) {
+  const known = new Set(category ? model.categories[category] : model.popularity);
   const report = { users: validation.length, knownTargets: 0 };
   for (const { target } of validation) {
     if (known.has(target)) report.knownTargets++;
@@ -26,7 +26,7 @@ export function evaluate(model, validation, limit = 10) {
     let hits = 0;
     let discountedGain = 0;
     for (const { target, favorites } of validation) {
-      const rank = recommend(model, favorites, limit, popularityOnly).indexOf(target) + 1;
+      const rank = recommend(model, favorites, limit, popularityOnly, category).indexOf(target) + 1;
       if (rank) {
         hits++;
         discountedGain += 1 / Math.log2(rank + 1);
