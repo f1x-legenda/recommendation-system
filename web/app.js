@@ -1,8 +1,8 @@
 const categories = {
-  games: ['Игры', '◆'],
-  books: ['Книги', '▤'],
-  music: ['Музыка', '♪'],
-  movies: ['Фильмы', '▶'],
+  games: 'Игры',
+  books: 'Книги',
+  music: 'Музыка',
+  movies: 'Фильмы',
 };
 const get = id => document.getElementById(id);
 const input = get('query');
@@ -26,19 +26,26 @@ function element(tag, className, text) {
   return node;
 }
 
+function categoryMark(category) {
+  const mark = element('span', 'item-mark');
+  mark.dataset.category = category;
+  mark.setAttribute('aria-hidden', 'true');
+  const icon = element('span', 'category-icon');
+  icon.append(element('span', 'icon-detail'));
+  mark.append(icon);
+  return mark;
+}
+
 function itemRow(item, action) {
   const row = element('li');
   const body = element(action ? 'button' : 'div', 'item');
-  const [label, symbol] = categories[item.category];
-  const mark = element('span', 'item-mark', symbol);
-  mark.dataset.category = item.category;
-  mark.setAttribute('aria-hidden', 'true');
+  const label = categories[item.category];
   const text = element('span', 'item-text');
   const title = element('span', 'item-title', item.title);
   const labels = [label, item.kind, item.detail].filter(Boolean);
   const detail = element('span', 'item-detail', labels.join(' · '));
   text.append(title, detail);
-  body.append(mark, text);
+  body.append(categoryMark(item.category), text);
   if (action) {
     const adding = action === 'add';
     body.type = 'button';
@@ -125,9 +132,10 @@ recommendButton.addEventListener('click', async () => {
   try {
     const { groups, personal } = await request('/api/recommendations', parameters(), pending.signal);
     if (pending.signal.aborted) return;
-    const sections = Object.entries(categories).map(([category, [label]]) => {
+    const sections = Object.entries(categories).map(([category, label]) => {
       const section = element('section', 'recommendation-group');
-      const heading = element('h3', null, label);
+      const heading = element('h3', 'group-heading');
+      heading.append(categoryMark(category), document.createTextNode(label));
       const list = element('ul', 'items');
       list.append(...(groups[category] ?? []).map(item => itemRow(item)));
       section.append(heading, list);
@@ -147,8 +155,10 @@ recommendButton.addEventListener('click', async () => {
 });
 
 const filters = get('filters');
-for (const [key, [label]] of [['', ['Все']], ...Object.entries(categories)]) {
-  const button = element('button', 'filter', label);
+for (const [key, label] of [['', 'Все'], ...Object.entries(categories)]) {
+  const button = element('button', 'filter');
+  if (key) button.append(categoryMark(key));
+  button.append(document.createTextNode(label));
   button.type = 'button';
   button.setAttribute('aria-pressed', String(!key));
   button.addEventListener('click', () => {
