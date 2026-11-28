@@ -1,5 +1,6 @@
 const translated = {
   games: {
+    'Uncharted: Legacy of Thieves Collection': 'анчартед наследие воров|анчартед коллекция наследие воров',
     'Minecraft': 'майнкрафт|майн крафт',
     'Fortnite': 'фортнайт',
     'Roblox': 'роблокс',
@@ -55,6 +56,7 @@ const translated = {
     'The Hitchhiker’s Guide to the Galaxy': 'автостопом по галактике',
   },
   movies: {
+    'Uncharted': 'анчартед|анчартед на картах не значится|на картах не значится|uncharted drakes fortune',
     'Brother (Brat)': 'брат',
     'Brother 2 (Brat 2)': 'брат 2',
     'The Matrix': 'матрица',

@@ -42,7 +42,7 @@ function itemRow(item, action) {
   const label = categories[item.category];
   const text = element('span', 'item-text');
   const title = element('span', 'item-title', item.title);
-  const labels = [label, item.kind, item.detail].filter(Boolean);
+  const labels = [item.reason, label, item.kind, item.detail].filter(Boolean);
   const detail = element('span', 'item-detail', labels.join(' · '));
   text.append(title, detail);
   body.append(categoryMark(item.category), text);

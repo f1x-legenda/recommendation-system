@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { categories } from './datasets.mjs';
 import { recommendAll } from './model.mjs';
 import { createSearchIndex, findItems } from './search.mjs';
+import { correctCatalogTitles, franchiseMatches } from './franchises.mjs';
 
 const publicFiles = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -13,6 +14,7 @@ const publicFiles = {
 };
 
 export function createApp(model) {
+  correctCatalogTitles(model.items);
   const catalog = model.popularity.map(id => model.items[id]);
   for (const item of Object.values(model.items)) {
     if (!Object.hasOwn(model.neighbors, item.id)) catalog.push(item);
@@ -44,8 +46,11 @@ export function createApp(model) {
       }
       if (pathname === '/api/recommendations') {
         const results = recommendAll(model, favorites);
+        const related = new Set(franchiseMatches(model.items, favorites));
         return json(response, { groups: Object.fromEntries(Object.entries(results)
-          .map(([category, ids]) => [category, modelItems(ids)])), personal: favorites.length > 0 });
+          .map(([category, ids]) => [category, modelItems(ids).map(item =>
+            related.has(item.id) ? { ...item, reason: 'Та же франшиза' } : item)])),
+        personal: favorites.length > 0 });
       }
       if (Object.hasOwn(publicFiles, pathname)) {
         const [file, type] = publicFiles[pathname];

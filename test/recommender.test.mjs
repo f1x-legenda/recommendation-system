@@ -122,11 +122,31 @@ test('catalog-only titles can be selected and recommended through their tags', (
   assert.deepEqual(recommendAll(model, ['books/new'], 1).movies, ['movies/1']);
 });
 
+test('verified franchise matches rank above general genre matches in both directions', () => {
+  const film = 'movies/198151';
+  const game = 'games/igdb-168670';
+  const unrelated = 'games/224320';
+  const catalog = new Map([
+    [game, { category: 'games', title: 'Uncharted: Legacy of Thieves Collection', features: [['adventure', 1]] }],
+    [unrelated, { category: 'games', title: 'Uncharted Waters Online' }],
+    [film, { category: 'movies', title: "Uncharted: Drake's Fortune" }],
+    ['movies/123', { category: 'movies', title: 'Another adventure', features: [['adventure', 1]] }],
+  ]);
+  const model = fit([{ items: ['movies/123'] }, { items: [unrelated] }], { catalog });
+  assert.deepEqual(recommendAll(model, [game], 2).movies, [film, 'movies/123']);
+  assert.equal(recommendAll(model, [film], 1).games[0], game);
+  assert.deepEqual(recommendAll(model, [unrelated], 2).movies, ['movies/123']);
+  assert.deepEqual(recommend(model, [game], 1, true, 'movies'), ['movies/123']);
+  assert.deepEqual(recommendAll(model, [game, film], 2).movies, ['movies/123']);
+});
+
 test('localhost API returns grouped recommendations and category-filtered results', async t => {
   const catalog = new Map([
     ['movies/1', { category: 'movies', title: 'The Matrix (1999)', features: [['science fiction', 1]] }],
     ['movies/2', { category: 'movies', title: 'Another movie' }],
     ['books/new', { category: 'books', title: 'Space book', features: [['science fiction', 1]] }],
+    ['games/igdb-168670', { category: 'games', title: 'Uncharted: Legacy of Thieves Collection' }],
+    ['movies/198151', { category: 'movies', title: "Uncharted: Drake's Fortune" }],
   ]);
   const app = createApp(fit([{ items: ['movies/1', 'movies/2'] }], { catalog }));
   await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
@@ -141,4 +161,13 @@ test('localhost API returns grouped recommendations and category-filtered result
   const data = await recommendations.json();
   assert.equal(data.personal, true);
   assert.equal(data.groups.books[0].id, 'books/new');
+  const gameSearch = new URLSearchParams({ q: 'uncharted: legacy of thieves colection', category: 'games' });
+  const gameResults = await fetch(url + '/api/search?' + gameSearch);
+  const { items } = await gameResults.json();
+  assert.equal(items[0].id, 'games/igdb-168670');
+  const fromGame = new URLSearchParams({ favorite: items[0].id });
+  const linked = await fetch(url + '/api/recommendations?' + fromGame);
+  assert.deepEqual((await linked.json()).groups.movies[0], {
+    id: 'movies/198151', category: 'movies', title: 'Uncharted (2022)', reason: 'Та же франшиза',
+  });
 });

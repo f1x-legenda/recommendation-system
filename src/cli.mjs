@@ -4,6 +4,7 @@ import { stdin, stdout } from 'node:process';
 import { categories, movieDisplayTitle } from './datasets.mjs';
 import { recommendAll } from './model.mjs';
 import { createSearchIndex, findItems } from './search.mjs';
+import { correctCatalogTitles } from './franchises.mjs';
 
 async function loadModel() {
   try {
@@ -27,6 +28,7 @@ function displayItems(items, withCategory = false) {
 
 const model = await loadModel();
 if (model) {
+  correctCatalogTitles(model.items);
   const catalog = Object.values(model.items);
   for (const item of catalog) {
     if (item.category === 'movies') item.title = movieDisplayTitle(item.title);

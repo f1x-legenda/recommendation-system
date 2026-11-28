@@ -1,3 +1,5 @@
+import { franchiseMatches } from './franchises.mjs';
+
 const compareIds = new Intl.Collator('en', { numeric: true }).compare;
 const popularityRanks = new WeakMap();
 export { search } from './search.mjs';
@@ -70,8 +72,14 @@ export function recommend(model, favorites, limit = 10, popularityOnly = false, 
   if (limit <= 0) return [];
   const seen = new Set(favorites);
   const scores = new Map();
+  const franchiseRanks = new Map();
   const accepts = id => !seen.has(id) && (!category || model.items[id]?.category === category);
   if (!popularityOnly) {
+    if (model.items) {
+      for (const id of franchiseMatches(model.items, seen, category)) {
+        franchiseRanks.set(id, franchiseRanks.size);
+      }
+    }
     for (const id of seen) {
       const related = Object.hasOwn(model.neighbors, id) ? model.neighbors[id] : [];
       for (const [candidate, value] of related) {
@@ -110,7 +118,12 @@ export function recommend(model, favorites, limit = 10, popularityOnly = false, 
     popularityRanks.set(model, new Map(model.popularity.map((id, index) => [id, index])));
   }
   const rank = category ? popularityRanks.get(model) : new Map();
-  const compare = (a, b) => scores.get(b) - scores.get(a) ||
+  for (const id of franchiseRanks.keys()) {
+    if (!scores.has(id)) scores.set(id, 0);
+  }
+  const compare = (a, b) =>
+    ((franchiseRanks.get(a) ?? Infinity) - (franchiseRanks.get(b) ?? Infinity)) ||
+    scores.get(b) - scores.get(a) ||
     ((rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity)) || compareIds(a, b);
   const result = [];
   for (const id of scores.keys()) {
