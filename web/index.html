@@ -18,13 +18,16 @@
       <p>Добавьте любимые игры, книги, музыку или фильмы, чтобы получить общую подборку.</p>
     </section>
     <div class="workspace">
-      <section class="search-area" aria-label="Поиск">
+      <section class="catalog" aria-labelledby="search-title">
         <label class="search" for="query">
           <span class="magnifier" aria-hidden="true"></span>
           <input id="query" type="search" autocomplete="off" placeholder="Например, Матрица или Дюна">
           <span class="visually-hidden">Поиск по каталогу</span>
         </label>
         <div id="filters" class="filters" aria-label="Фильтр по категории"></div>
+        <h2 id="search-title">С чего начать</h2>
+        <p id="search-status" role="status"></p>
+        <ul id="search-results" class="items" aria-labelledby="search-title"></ul>
       </section>
       <aside class="selection" aria-labelledby="selection-title">
         <div class="selection-heading">
@@ -36,11 +39,6 @@
         <button id="show-recommendations" class="primary" type="button">Показать популярное</button>
         <p id="recommendation-status" role="status"></p>
       </aside>
-      <section class="catalog" aria-labelledby="search-title">
-        <h2 id="search-title">С чего начать</h2>
-        <p id="search-status" role="status"></p>
-        <ul id="search-results" class="items" aria-labelledby="search-title"></ul>
-      </section>
     </div>
     <section id="recommendations" class="recommendations" hidden aria-labelledby="recommendations-title">
       <h2 id="recommendations-title" tabindex="-1">Рекомендации</h2>
