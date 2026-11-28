@@ -1,0 +1,13 @@
+{
+  "name": "recommendation-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "data": "node src/download.mjs",
+    "train": "node src/train.mjs",
+    "start": "node src/cli.mjs",
+    "test": "node --test"
+  }
+}
