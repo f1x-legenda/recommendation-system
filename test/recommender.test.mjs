@@ -5,7 +5,12 @@ import { evaluate, splitProfiles } from '../src/evaluate.mjs';
 import { concepts } from '../src/features.mjs';
 import { fit, recommend, recommendAll, search } from '../src/model.mjs';
 import { createSearchIndex, findItems } from '../src/search.mjs';
-import { createApp } from '../src/server.mjs';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { startServer } from '../src/server.mjs';
 
 test('CSV preserves commas, escaped quotes and line breaks', () => {
   assert.deepEqual(parseCsv('7,"The ""Great"", Book","two\nlines"'), ['7', 'The "Great", Book', 'two\nlines']);
@@ -148,10 +153,23 @@ test('localhost API returns grouped recommendations and category-filtered result
     ['games/igdb-168670', { category: 'games', title: 'Uncharted: Legacy of Thieves Collection' }],
     ['movies/198151', { category: 'movies', title: "Uncharted: Drake's Fortune" }],
   ]);
-  const app = createApp(fit([{ items: ['movies/1', 'movies/2'] }], { catalog }));
-  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => app.close(resolve)));
-  const url = 'http://127.0.0.1:' + app.address().port;
+  const dir = await mkdtemp(join(tmpdir(), 'recommender-'));
+  const model = join(dir, 'model.json');
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await writeFile(model, JSON.stringify({ ...fit([{ items: ['movies/1', 'movies/2'] }], { catalog }), version: 2 }));
+  const app = await startServer({ model, env: { ...process.env, PORT: '0', RECOMMENDER_NO_OPEN: '1' },
+    stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => app.kill());
+  const lines = createInterface({ input: app.stdout });
+  const [message] = await Promise.race([once(lines, 'line'), once(app, 'exit').then(([code]) => {
+    throw new Error('Java exited before startup: ' + code);
+  })]);
+  const url = message.split(' ').at(-1);
+  assert.equal((await fetch(url + '/api/search', { method: 'POST' })).status, 405);
+  assert.equal((await fetch(url + '/src/server.mjs')).status, 404);
+  assert.equal((await fetch(url + '/collection.png')).headers.get('content-type'), 'image/png');
+  const layout = await fetch(url + '/api/search?q=vfnhbwf');
+  assert.equal((await layout.json()).items[0].id, 'movies/1');
   const root = await fetch(url + '/');
   assert.equal(root.status, 200);
   assert.match(await root.text(), /Поиск по каталогу/);

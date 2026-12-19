@@ -42,9 +42,10 @@ function itemRow(item, action) {
   const label = categories[item.category];
   const text = element('span', 'item-text');
   const title = element('span', 'item-title', item.title);
-  const labels = [item.reason, label, item.kind, item.detail].filter(Boolean);
+  const labels = [item.reason, action ? label : null, item.kind, item.detail].filter(Boolean);
   const detail = element('span', 'item-detail', labels.join(' · '));
-  text.append(title, detail);
+  text.append(title);
+  if (labels.length) text.append(detail);
   body.append(categoryMark(item.category), text);
   if (action) {
     const adding = action === 'add';
@@ -64,7 +65,7 @@ function itemRow(item, action) {
       }
       refreshSelection();
       refreshSearch();
-      input.focus({ preventScroll: true });
+      if (matchMedia('(pointer: fine)').matches) input.focus({ preventScroll: true });
     });
   }
   row.append(body);
@@ -92,7 +93,7 @@ async function refreshSearch() {
   const params = parameters();
   if (query) params.set('q', query);
   if (activeCategory) params.set('category', activeCategory);
-  get('search-title').textContent = query ? 'Результаты поиска' : 'С чего начать';
+  get('search-title').textContent = query ? 'Результаты поиска' : 'Популярное';
   results.replaceChildren();
   searchStatus.textContent = 'Загрузка…';
   try {
@@ -113,10 +114,14 @@ function refreshSelection() {
   recommendationsRequest?.abort();
   recommendButton.disabled = false;
   get('count').textContent = favorites.size + ' / ' + limit;
+  get('view-choice').textContent = get('count').textContent;
+  document.querySelectorAll('.slots i').forEach((slot, index) => {
+    slot.classList.toggle('filled', index < favorites.size);
+  });
   get('empty-selection').hidden = favorites.size > 0 && favorites.size < limit;
   get('empty-selection').textContent = favorites.size >= limit
     ? 'Выбрано пять позиций. Можно убрать любую из списка.'
-    : 'Нажмите на подходящее название.';
+    : 'Нажмите на название в каталоге, чтобы добавить его сюда.';
   selections.replaceChildren(...[...favorites.values()].map(item => itemRow(item, 'remove')));
   recommendButton.textContent = favorites.size ? 'Получить рекомендации' : 'Показать популярное';
   get('recommendations').hidden = true;
@@ -124,6 +129,13 @@ function refreshSelection() {
 }
 
 recommendButton.addEventListener('click', async () => {
+  if (!get('recommendations').hidden) {
+    get('recommendations').hidden = true;
+    recommendButton.textContent = favorites.size ? 'Получить рекомендации' : 'Показать популярное';
+    input.scrollIntoView({ block: 'center' });
+    input.focus({ preventScroll: true });
+    return;
+  }
   recommendationsRequest?.abort();
   const pending = new AbortController();
   recommendationsRequest = pending;
@@ -145,8 +157,10 @@ recommendButton.addEventListener('click', async () => {
     const title = get('recommendations-title');
     title.textContent = personal ? 'Ваша подборка' : 'Популярное';
     get('recommendations').hidden = false;
+    recommendButton.textContent = 'Вернуться к поиску';
     recommendationStatus.textContent = '';
-    title.focus();
+    title.focus({ preventScroll: true });
+    title.scrollIntoView({ block: 'start' });
   } catch (error) {
     if (error.name !== 'AbortError') recommendationStatus.textContent = 'Не удалось получить подборку. Попробуйте ещё раз.';
   } finally {
@@ -185,3 +199,14 @@ input.addEventListener('keydown', async event => {
   results.querySelector('button:not(:disabled)')?.click();
 });
 refreshSearch();
+
+get('help').addEventListener('click', () => get('guide').showModal());
+get('view-choice').addEventListener('click', () => {
+  get('selection-title').scrollIntoView({ block: 'start' });
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== '/' || event.target === input || get('guide').open ||
+      event.ctrlKey || event.altKey || event.metaKey) return;
+  event.preventDefault();
+  input.focus();
+});

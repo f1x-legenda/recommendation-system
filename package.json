@@ -9,6 +9,6 @@
     "train": "node src/train.mjs",
     "start": "node src/server.mjs",
     "cli": "node src/cli.mjs",
-    "test": "node --test"
+    "test": "node --test test"
   }
 }
