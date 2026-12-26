@@ -48,7 +48,7 @@ export function parseCsv(record) {
   return quoted ? null : [...fields, field];
 }
 
-async function* rows(path, tsv = false, grouped = false) {
+export async function* rows(path, tsv = false, grouped = false) {
   const lines = path.endsWith('.gz') ? gzipLines(path) :
     createInterface({ input: createReadStream(path, { encoding: 'utf8' }), crlfDelay: Infinity });
   let headers;
@@ -111,7 +111,7 @@ const tables = {
   },
 };
 
-function gzipLines(path) {
+export function gzipLines(path) {
   const compressed = createReadStream(path);
   const input = createGunzip();
   pipeline(compressed, input, error => {

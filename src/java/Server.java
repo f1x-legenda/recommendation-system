@@ -15,10 +15,27 @@ public final class Server {
     private final Gson gson = new Gson();
     private final Model model;
     private final Search search;
+    private final Map<String, String> descriptions;
+    private final Map<String, String> imdb = new HashMap<>();
 
     private Server(Model model) throws IOException {
         this.model = model;
         search = new Search(model);
+        Path links = Path.of(".data/raw/movies/ml-32m/links.csv");
+        if (Files.isRegularFile(links)) {
+            try (var lines = Files.lines(links)) {
+                lines.skip(1).map(line -> line.split(",", -1))
+                    .filter(fields -> fields.length >= 2 && fields[1].matches("[0-9]+"))
+                    .forEach(fields -> imdb.put("movies/" + fields[0], fields[1]));
+            }
+        }
+        Path cards = Path.of(".data/models/cards.json");
+        if (Files.isRegularFile(cards)) {
+            try (Reader reader = Files.newBufferedReader(cards)) {
+                descriptions = gson.fromJson(reader,
+                    new com.google.gson.reflect.TypeToken<HashMap<String, String>>() {});
+            }
+        } else descriptions = Map.of();
     }
 
     private static void send(HttpExchange exchange, int code, String type, byte[] bytes) throws IOException {
@@ -66,7 +83,22 @@ public final class Server {
             params.putIfAbsent(key, value);
             if (key.equals("favorite") && selected.size() < 5 && model.items.containsKey(value)) selected.add(value);
         }
-        if (path.equals("/api/search")) {
+        if (path.equals("/api/item")) {
+            String id = params.getOrDefault("id", "");
+            Model.Item item = model.items.get(id);
+            if (item == null) {
+                json(exchange, 404, Map.of("error", "Позиция не найдена"));
+                return;
+            }
+            var tags = model.vectors.getOrDefault(id, List.of()).stream()
+                .sorted(Comparator.comparingDouble(Model.Weight::value).reversed())
+                .limit(5).map(Model.Weight::key).toList();
+            var similar = model.neighbors.getOrDefault(id, List.of()).stream()
+                .map(pair -> model.items.get(pair.key())).filter(Objects::nonNull)
+                .filter(other -> item.category().equals(other.category())).limit(3).toList();
+            json(exchange, 200, Map.of("description", descriptions.getOrDefault(id, ""),
+                "tags", tags, "similar", similar, "imdb", imdb.getOrDefault(id, "")));
+        } else if (path.equals("/api/search")) {
             String query = params.getOrDefault("q", "").strip();
             String category = params.getOrDefault("category", "");
             if (!model.categories.containsKey(category)) category = null;

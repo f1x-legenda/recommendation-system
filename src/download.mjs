@@ -8,7 +8,7 @@ import { gamePlatforms } from './datasets.mjs';
 const goodbooks = 'https://github.com/zygmuntz/goodbooks-10k/releases/download/v1.0/';
 const playMyData = 'https://huggingface.co/datasets/claudioDsi94/PlayMyData/resolve/030c3f5f56b9458c9638b4b5f3c6f62e783a3d0e/';
 const archives = [
-  ['movies-32m.zip', 'https://files.grouplens.org/datasets/movielens/ml-32m.zip', 'movies', ['ml-32m/movies.csv', 'ml-32m/ratings.csv', 'ml-32m/README.txt']],
+  ['movies-32m.zip', 'https://files.grouplens.org/datasets/movielens/ml-32m.zip', 'movies', ['ml-32m/movies.csv', 'ml-32m/links.csv', 'ml-32m/ratings.csv', 'ml-32m/README.txt']],
   ['music.zip', 'https://files.grouplens.org/datasets/hetrec2011/hetrec2011-lastfm-2k.zip', 'music'],
   ['fma.zip', 'https://os.unil.cloud.switch.ch/fma/fma_metadata.zip', 'music', ['fma_metadata/tracks.csv', 'fma_metadata/genres.csv']],
   ['books.zip', goodbooks + 'books.zip', 'books'],

@@ -170,6 +170,11 @@ test('localhost API returns grouped recommendations and category-filtered result
   assert.equal((await fetch(url + '/collection.png')).headers.get('content-type'), 'image/png');
   const layout = await fetch(url + '/api/search?q=vfnhbwf');
   assert.equal((await layout.json()).items[0].id, 'movies/1');
+  const card = await fetch(url + '/api/item?id=movies%2F1');
+  const info = await card.json();
+  assert.deepEqual(info.tags, ['science fiction']);
+  assert.equal(info.similar[0].id, 'movies/2');
+  assert.equal((await fetch(url + '/api/item?id=unknown')).status, 404);
   const root = await fetch(url + '/');
   assert.equal(root.status, 200);
   assert.match(await root.text(), /Поиск по каталогу/);

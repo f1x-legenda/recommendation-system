@@ -16,9 +16,17 @@
   <dialog id="guide" aria-labelledby="guide-title">
     <form method="dialog"><button aria-label="Закрыть" class="close">×</button></form>
     <h2 id="guide-title">Как это работает</h2>
-    <p>Найдите любимую игру, книгу, песню или фильм и нажмите на название. Можно выбрать до пяти произведений из разных категорий.</p>
+    <p>Найдите любимую игру, книгу, песню или фильм и нажмите на название, чтобы открыть описание. Кнопка «+» сразу добавит позицию в ваш выбор. Можно выбрать до пяти произведений из разных категорий.</p>
     <p>Нажмите «Получить рекомендации». Мы сравним жанры, темы и вкусы других пользователей и соберём четыре списка. Чтобы изменить выбор, уберите лишнее крестиком.</p>
     <p>Если ничего не выбрано, можно сразу посмотреть популярные произведения.</p>
+  </dialog>
+  <dialog id="card" aria-labelledby="card-title">
+    <form method="dialog"><button aria-label="Закрыть" class="close">×</button></form>
+    <div id="card-category" class="group-heading"></div>
+    <h2 id="card-title" tabindex="-1"></h2>
+    <div id="card-meta"></div>
+    <div id="card-content" aria-live="polite"></div>
+    <button class="primary" id="card-action"></button>
   </dialog>
   <main>
     <section class="intro" aria-labelledby="title">
@@ -47,7 +55,7 @@
           <span id="count" aria-live="polite">0 / 5</span>
         </div>
         <div class="slots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-        <p id="empty-selection">Нажмите на название в каталоге, чтобы добавить его сюда.</p>
+        <p id="empty-selection">Нажмите «+» рядом с названием или откройте карточку.</p>
         <ul id="favorites" class="items"></ul>
         <div class="actions">
           <button type="button" id="view-choice" aria-label="Перейти к выбранным">0 / 5</button>

@@ -1,3 +1,4 @@
+import { buildCards } from './cards.mjs';
 import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { categories, loadDataset } from './datasets.mjs';
 import { fit } from './model.mjs';
@@ -66,3 +67,5 @@ await writeFile(path + '.tmp', JSON.stringify({ version: 2, ...model }));
 await rename(path + '.tmp', path);
 await writeFile('.data/models/metrics.json', JSON.stringify(metrics, null, 2) + '\n');
 console.log('Единая модель сохранена в ' + path);
+
+await buildCards();
